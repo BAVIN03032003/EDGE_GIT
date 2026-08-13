@@ -1702,8 +1702,22 @@ class CloudConnector:
         "DM-NVX-D30C":  "crestron_nvx",
         "DM-NVX-E30":   "crestron_nvx",
         "DM-NVX-E30C":  "crestron_nvx",
- 
+        # LG commercial displays
+        "43SM5KD-B":     "lg_43sm5kd_b",
+        "43SM5KD-BH":    "lg_43sm5kd_b",
+        "43SM5KD":       "lg_43sm5kd_b",
 
+        "pjlink":          "pjlink",
+        "pjlink_projector": "pjlink",
+        "projector":       "pjlink",
+        "epson_pjlink":    "pjlink",
+
+        "AUTOMATE VX": "automate_vx",
+        "1 BEYOND AUTOMATE VX": "automate_vx",
+        "Automate VX": "automate_vx",
+        "1 Beyond Automate VX": "automate_vx",
+ 
+        
 
     }
 
@@ -1716,6 +1730,10 @@ class CloudConnector:
         # LG
         "lg":         "lg_55ef5gl",
         "lg_55ef5gl": "lg_55ef5gl",
+        "lg_43sm5kd_b": "lg_43sm5kd_b",
+        "lg_43sm5kd-b": "lg_43sm5kd_b",
+        "43sm5kd-b": "lg_43sm5kd_b",
+        "43sm5kd-bh": "lg_43sm5kd_b",
 
         # Sennheiser
         "sennheiser":          "sennheiser_tccm",
@@ -1810,6 +1828,22 @@ class CloudConnector:
         "crestron_nvx_350":      "crestron_nvx",
         "nvx_360":               "crestron_nvx",
         "nvx_350":               "crestron_nvx",
+
+        "pjlink":          "pjlink",
+        "pjlink_projector": "pjlink",
+        "projector":       "pjlink",
+        "epson_pjlink":    "pjlink",
+        # Crestron
+        "automate_vx":                "automate_vx",
+        "automate vx":                "automate_vx",
+        "automate":                   "automate_vx",
+        "1 beyond automate vx":       "automate_vx",
+        "1beyond automate vx":        "automate_vx",
+        "crestron automate vx":       "automate_vx"
+
+        
+
+        
  
  
     }
@@ -2194,10 +2228,30 @@ class CloudConnector:
                     command={"action": command, "params": cmd_params}
                 )
             elif "lg" in clean_name:
-                ok, msg = plugin.send_command(
-                    ip=ip, port=port, display_id=display_id,
-                    command=command
+                # WOL details can be stored in plugin_config or supplied by
+                # the control panel with the command.  Merge them before the
+                # plugin handles a power-on request.
+                for key in ("mac_address", "wol_mac_address", "mac", "wol_broadcast", "wol_port"):
+                    value = cmd_params.get(key, params.get(key))
+                    if value not in (None, ""):
+                        plugin.config[key] = value
+                # RMM sliders can send either `set_brightness` / `set_volume`
+                # or `set_value` with {field, value} parameters.
+                slider_field = (
+                    command[4:] if isinstance(command, str) and command.startswith("set_")
+                    else cmd_params.get("field") if command == "set_value" else None
                 )
+                if slider_field:
+                    ok, msg = plugin.set_value(
+                        ip=ip, port=port, display_id=display_id,
+                        field=slider_field, value=cmd_params.get("value")
+                    )
+                else:
+                    ok, msg = plugin.send_command(
+                        ip=ip, port=port, display_id=display_id,
+                        command=command, params=cmd_params
+                    )
+ 
             elif "crestron" in clean_name:
                 ok, msg = plugin.send_command(
                     ip=ip, port=port, display_id=display_id,
