@@ -31,6 +31,10 @@ class LG55EF5GLPlugin(ManualPlatformPlugin):
     COMMANDS = {
         "power_on": ("ka", "01"),
         "power_off": ("ka", "00"),
+        # LG commercial displays use Screen Mute (kd) for a panel-only
+        # screen toggle.  It leaves the network/control service available.
+        "screen_on": ("kd", "00"),
+        "screen_off": ("kd", "01"),
         "hdmi1": ("xb", "90"),
         "hdmi2": ("xb", "91"),
         "hdmi3": ("xb", "92"),
@@ -100,17 +104,24 @@ class LG55EF5GLPlugin(ManualPlatformPlugin):
             "current_status": status,
         }
 
-    def send_command(self, ip, port, display_id, command):
+    def send_command(self, ip, port, display_id, command, params=None):
+        """Send an LG command.
+ 
+        ``params`` is accepted for compatibility with the RMM control route.
+        This legacy plugin does not need parameters for its fixed commands.
+        """
+        if command in {"power_on", "wake", "wake_on_lan", "wol"}:
+            return self._wake_on_lan(ip)
         if command not in self.COMMANDS:
             return False, f"Unknown command: {command}"
-
+ 
         set_id = self._parse_set_id(display_id)
         cmd, value = self.COMMANDS[command]
         raw = self._send_raw(ip, int(port or self.default_port), self._build_cmd(cmd, set_id, value))
         if raw is None:
             return False, "No response from device"
         return True, f"Command sent ({command})"
-
+ 
     def query_status(self, ip, port=9761, display_id="1"):
         set_id = self._parse_set_id(display_id)
         status = {
@@ -121,6 +132,7 @@ class LG55EF5GLPlugin(ManualPlatformPlugin):
             "volume_raw": self._query(ip, port, set_id, self.QUERY_COMMANDS["volume"]),
             "mute_raw": self._query(ip, port, set_id, self.QUERY_COMMANDS["mute"]),
         }
+ 
         temp_hex = self._query(ip, port, set_id, self.QUERY_COMMANDS["temperature"])
         if temp_hex:
             try:
